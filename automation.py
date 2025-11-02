@@ -5,27 +5,17 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.chrome.options import Options
+import chromedriver_autoinstaller
 import time, pandas as pd, datetime, os, glob, openpyxl
 
+
 def run_full_automation():
-    import chromedriver_autoinstaller
-    chromedriver_autoinstaller.install()
     print("🚀 Starting full automation (Render-compatible)...")
 
-    # ✅ Use /tmp for downloads (works on Render)
-    download_path = "/tmp/downloads"
-    os.makedirs(download_path, exist_ok=True)
+    # ✅ Automatically install correct ChromeDriver
+    chromedriver_autoinstaller.install()
 
-    from selenium.webdriver.chrome.options import Options
-    chrome_options = Options()
-    chrome_options.add_argument("--headless=new")
-    chrome_options.add_argument("--no-sandbox")
-    chrome_options.add_argument("--disable-dev-shm-usage")
-    chrome_options.add_argument("--disable-gpu")
-    chrome_options.add_argument("--window-size=1920,1080")
-
-    # ✅ Enable file downloads in headless mode
-       # ✅ Auto-detect correct download folder (Windows or Render/Linux)
+    # ✅ Auto-detect correct download folder (Windows or Render/Linux)
     if os.name == "nt":  # Windows
         download_path = os.path.join(os.environ["USERPROFILE"], "Downloads")
     else:
@@ -33,6 +23,15 @@ def run_full_automation():
 
     os.makedirs(download_path, exist_ok=True)
 
+    # ✅ Configure Chrome for headless mode (works on Render)
+    chrome_options = Options()
+    chrome_options.add_argument("--headless")
+    chrome_options.add_argument("--no-sandbox")
+    chrome_options.add_argument("--disable-dev-shm-usage")
+    chrome_options.add_argument("--disable-gpu")
+    chrome_options.add_argument("--window-size=1920,1080")
+
+    # ✅ Enable file downloads in headless mode
     prefs = {
         "download.default_directory": download_path,
         "download.prompt_for_download": False,
@@ -40,7 +39,6 @@ def run_full_automation():
         "safebrowsing.enabled": True,
     }
     chrome_options.add_experimental_option("prefs", prefs)
-
 
     driver = webdriver.Chrome(options=chrome_options)
     wait = WebDriverWait(driver, 30)
@@ -89,7 +87,7 @@ def run_full_automation():
             driver.execute_script("arguments[0].click();", export_button)
             print(f"✅ Clicked Export button using XPath: {xp}")
             break
-        except Exception as e:
+        except Exception:
             continue
 
     if not export_button:
@@ -99,7 +97,7 @@ def run_full_automation():
     print("📁 Waiting for Excel download...")
     time.sleep(20)
 
-    # ✅ Check for downloaded files in /tmp/downloads
+    # ✅ Check for downloaded files
     files = glob.glob(os.path.join(download_path, "*.xlsx"))
     if not files:
         driver.quit()
@@ -129,7 +127,7 @@ def run_full_automation():
                 return "After"
             else:
                 return ""
-        except:
+        except Exception:
             return ""
 
     df["Remarks"] = df[out_col].apply(mark)
@@ -141,7 +139,6 @@ def run_full_automation():
 
 
 def paste_to_bov():
-    # Instead of using Excel, we’ll merge data purely with OpenPyXL
     downloads = os.path.join(os.getcwd(), "downloads")
     modified_file = os.path.join(downloads, "Modified_Report.xlsx")
     bov_file = os.path.join(downloads, "BoV_Marchout.xlsx")
@@ -166,7 +163,6 @@ def paste_to_bov():
 
 
 def apply_excel_formulas():
-    # Simulate Excel formula results directly in Python
     downloads = os.path.join(os.getcwd(), "downloads")
     bov_file = os.path.join(downloads, "BoV_Marchout.xlsx")
 
@@ -176,7 +172,6 @@ def apply_excel_formulas():
     wb = openpyxl.load_workbook(bov_file)
     ws = wb["FORMAT PAINT"]
 
-    # Example: Add a column that counts "Before" vs "After"
     remarks_col = None
     for i, c in enumerate(ws[1], 1):
         if c.value == "Remarks":
