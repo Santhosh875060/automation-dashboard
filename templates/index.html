@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Automation Dashboard</title>
+    <style>
+        body { font-family: Arial; background: #eef2f5; text-align: center; padding: 40px; }
+        button {
+            background: #007bff; color: white; padding: 12px 24px;
+            border: none; border-radius: 8px; margin: 8px; cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover { background: #0056b3; }
+        .msg { margin-top: 25px; color: #28a745; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>⚙️ Automation Dashboard</h1>
+    <form method="post" action="/run">
+        <button name="task" value="full">Run Full Automation</button>
+        <button name="task" value="paste">Paste to BoV</button>
+        <button name="task" value="formulas">Apply Excel Formulas</button>
+    </form>
+
+    {% if message %}
+    <div class="msg">{{ message }}</div>
+    {% endif %}
+</body>
+</html>
