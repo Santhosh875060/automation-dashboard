@@ -8,74 +8,118 @@ from selenium.webdriver.chrome.options import Options
 import time, pandas as pd, datetime, os, glob, openpyxl
 
 def run_full_automation():
+    import chromedriver_autoinstaller
+    chromedriver_autoinstaller.install()
     print("🚀 Starting full automation (Render-compatible)...")
 
-    download_path = os.path.join(os.getcwd(), "downloads")
+    # ✅ Use /tmp for downloads (works on Render)
+    download_path = "/tmp/downloads"
     os.makedirs(download_path, exist_ok=True)
 
+    from selenium.webdriver.chrome.options import Options
     chrome_options = Options()
-    chrome_options.add_argument("--headless")
+    chrome_options.add_argument("--headless=new")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
-    chrome_options.add_experimental_option("prefs", {
+    chrome_options.add_argument("--disable-gpu")
+    chrome_options.add_argument("--window-size=1920,1080")
+
+    # ✅ Enable file downloads in headless mode
+       # ✅ Auto-detect correct download folder (Windows or Render/Linux)
+    if os.name == "nt":  # Windows
+        download_path = os.path.join(os.environ["USERPROFILE"], "Downloads")
+    else:
+        download_path = "/tmp/downloads"
+
+    os.makedirs(download_path, exist_ok=True)
+
+    prefs = {
         "download.default_directory": download_path,
         "download.prompt_for_download": False,
-        "directory_upgrade": True
-    })
+        "download.directory_upgrade": True,
+        "safebrowsing.enabled": True,
+    }
+    chrome_options.add_experimental_option("prefs", prefs)
+
 
     driver = webdriver.Chrome(options=chrome_options)
     wait = WebDriverWait(driver, 30)
 
-    # === Step 1: Login ===
+    print("🌐 Navigating to login page...")
     driver.get("https://cenviro.appstime.in/login")
+
     email_input = wait.until(EC.presence_of_element_located((By.ID, "email")))
     password_input = driver.find_element(By.ID, "password")
     email_input.send_keys("cespplp6@ramky.com")
     password_input.send_keys("Ramky@01434")
+
     driver.find_element(By.XPATH, "//button[contains(text(), 'Sign in')]").click()
     print("✅ Logged in successfully.")
     time.sleep(5)
 
-    # === Step 2: Open Reports Page ===
     driver.get("https://cenviro.appstime.in/reports")
-    print("📊 Opened Reports page.")
+    print("📊 Reports page opened.")
     time.sleep(3)
 
-    # === Step 3: Set today's date ===
     today = datetime.date.today().strftime("%Y-%m-%d")
+    print(f"📅 Setting date: {today}")
     date_input = wait.until(EC.presence_of_element_located((By.ID, "searchDate")))
     driver.execute_script("arguments[0].value = arguments[1]", date_input, today)
+
     fetch_button = wait.until(EC.element_to_be_clickable((By.XPATH, "//button[contains(text(), 'Fetch Record')]")))
     fetch_button.click()
     print("🔍 Fetch Record clicked.")
     time.sleep(8)
 
-    # === Step 4: Export Excel ===
-    try:
-        export_button = wait.until(EC.element_to_be_clickable((By.XPATH, "//button[contains(text(), 'Excel')]")))
-        driver.execute_script("arguments[0].click();", export_button)
-        print("✅ Export button clicked.")
-    except Exception as e:
-        print("❌ Export failed:", e)
+    # ✅ Try multiple XPaths for export
+    possible_xpaths = [
+        "//button[contains(text(), 'Export to Excel')]",
+        "//button[contains(., 'Excel')]",
+        "//a[contains(@href, 'excel')]",
+        "//button[@title='Export']",
+        "//button[@id='exportExcel']",
+    ]
 
-    time.sleep(15)
+    export_button = None
+    for xp in possible_xpaths:
+        try:
+            export_button = wait.until(EC.element_to_be_clickable((By.XPATH, xp)))
+            driver.execute_script("arguments[0].scrollIntoView(true);", export_button)
+            time.sleep(1)
+            driver.execute_script("arguments[0].click();", export_button)
+            print(f"✅ Clicked Export button using XPath: {xp}")
+            break
+        except Exception as e:
+            continue
+
+    if not export_button:
+        driver.quit()
+        return "❌ Could not find any Export button."
+
+    print("📁 Waiting for Excel download...")
+    time.sleep(20)
+
+    # ✅ Check for downloaded files in /tmp/downloads
+    files = glob.glob(os.path.join(download_path, "*.xlsx"))
+    if not files:
+        driver.quit()
+        return f"❌ No Excel file downloaded. (Checked path: {download_path})"
+
+    latest = max(files, key=os.path.getctime)
+    print(f"📂 Found file: {latest}")
+
+    df = pd.read_excel(latest)
     driver.quit()
 
-    # === Step 5: Process Excel ===
-    list_of_files = glob.glob(os.path.join(download_path, "*.xlsx"))
-    if not list_of_files:
-        return "❌ No Excel file downloaded."
+    if df.empty:
+        return "⚠️ Downloaded Excel file is empty."
 
-    latest_file = max(list_of_files, key=os.path.getctime)
-    df = pd.read_excel(latest_file)
-
-    # Find 'Out Time' column
+    # === Process file as before ===
     possible_cols = [c for c in df.columns if 'out' in c.lower() and 'time' in c.lower()]
     if not possible_cols:
         return "❌ 'Out Time' column not found."
     out_col = possible_cols[0]
 
-    # Add 'Remarks' based on time
     def mark(outtime):
         try:
             t = pd.to_datetime(outtime).time()
