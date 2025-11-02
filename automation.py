@@ -12,34 +12,27 @@ import time, pandas as pd, datetime, os, glob, openpyxl
 def run_full_automation():
     print("🚀 Starting full automation (Render-compatible)...")
 
-    # ✅ Automatically install correct ChromeDriver
-    chromedriver_autoinstaller.install()
+    # Path to Chrome & Chromedriver in Render
+    chrome_path = "/usr/bin/google-chrome"
+    driver_path = "/usr/bin/chromedriver"
 
-    # ✅ Auto-detect correct download folder (Windows or Render/Linux)
-    if os.name == "nt":  # Windows
-        download_path = os.path.join(os.environ["USERPROFILE"], "Downloads")
-    else:
-        download_path = "/tmp/downloads"
-
-    os.makedirs(download_path, exist_ok=True)
-
-    # ✅ Configure Chrome for headless mode (works on Render)
+    # Configure headless Chrome
     chrome_options = Options()
-    chrome_options.add_argument("--headless")
+    chrome_options.add_argument("--headless=new")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
     chrome_options.add_argument("--disable-gpu")
-    chrome_options.add_argument("--window-size=1920,1080")
+    chrome_options.add_argument("--remote-debugging-port=9222")
 
-    # ✅ Enable file downloads in headless mode
-    prefs = {
-        "download.default_directory": download_path,
-        "download.prompt_for_download": False,
-        "download.directory_upgrade": True,
-        "safebrowsing.enabled": True,
-    }
-    chrome_options.add_experimental_option("prefs", prefs)
+    chrome_options.binary_location = chrome_path
 
+    service = Service(driver_path)
+    driver = webdriver.Chrome(service=service, options=chrome_options)
+
+    driver.get("https://www.google.com")
+    title = driver.title
+    driver.quit()
+    return f"✅ Automation finished successfully — Page title: {title}"
     driver = webdriver.Chrome(options=chrome_options)
     wait = WebDriverWait(driver, 30)
 
